@@ -35,3 +35,28 @@ func (pk *PublicKeyKafkaPublisher) Publish(ctx context.Context, publicKeyMessage
 	})
 	return nil
 }
+
+type SignedMessagePublisher struct {
+	kafkaClient *kgo.Client
+	logger      *slog.Logger
+	topic       string
+}
+
+func NewSignedMessagePublisher(kafkaClient *kgo.Client, logger *slog.Logger, topic string) *SignedMessagePublisher {
+	return &SignedMessagePublisher{kafkaClient: kafkaClient, logger: logger, topic: topic}
+}
+
+func (sk *SignedMessagePublisher) Publish(ctx context.Context, SignedMessage models.SignedMessage) error {
+	marshalledMsg, err := json.Marshal(SignedMessage)
+	if err != nil {
+		return fmt.Errorf("error while marshaling message: %w", err)
+	}
+	record := &kgo.Record{Topic: sk.topic, Key: []byte(strconv.Itoa(SignedMessage.ID)), Value: marshalledMsg}
+
+	sk.kafkaClient.Produce(context.WithoutCancel(ctx), record, func(_ *kgo.Record, err error) {
+		if err != nil {
+			sk.logger.Error("error publishing message in kafka", "error", err)
+		}
+	})
+	return nil
+}
