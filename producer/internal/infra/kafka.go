@@ -53,7 +53,7 @@ func (sk *SignedMessagePublisher) Publish(ctx context.Context, SignedMessage mod
 	}
 	record := &kgo.Record{Topic: sk.topic, Key: []byte(strconv.Itoa(SignedMessage.ID)), Value: marshalledMsg}
 
-	sk.kafkaClient.Produce(context.WithoutCancel(ctx), record, func(_ *kgo.Record, err error) {
+	sk.kafkaClient.Produce(ctx, record, func(_ *kgo.Record, err error) {
 		if err != nil {
 			sk.logger.Error("error publishing message in kafka", "error", err)
 		}

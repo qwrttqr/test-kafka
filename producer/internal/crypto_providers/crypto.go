@@ -15,7 +15,7 @@ func NewEd25519Provider(gen io.Reader) *Ed25519Provider {
 }
 
 func (p *Ed25519Provider) GeneratePrivatePublic() ([]byte, []byte, error) {
-	sec, pub, err := ed25519.GenerateKey(p.randGen)
+	pub, sec, err := ed25519.GenerateKey(p.randGen)
 	if err != nil {
 		return nil, nil, fmt.Errorf("error generating private public pair: %w", err)
 	}

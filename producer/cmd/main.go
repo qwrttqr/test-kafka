@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"learn-kafka/producer/internal/api/v1"
 	"learn-kafka/producer/internal/config"
 	"learn-kafka/producer/internal/core"
 	"learn-kafka/producer/internal/crypto_providers"
@@ -75,10 +76,16 @@ func run(cfg config.Config, logger *slog.Logger) (err error) {
 	cryptoProvider := crypto_providers.NewEd25519Provider(rand.Reader)
 
 	service := core.NewKeysService(publicKeysPublisher, signedMessagePublisher, cryptoProvider, logger)
-	_ = service
+	defer func() {
+		_ = service.StopGenerate()
+	}()
+
+	mux := http.NewServeMux()
+	v1.RegisterRoutes(mux, ctx, service)
 
 	server := http.Server{
 		Addr:        cfg.HTTPConfig.Address,
+		Handler:     mux,
 		ReadTimeout: cfg.HTTPConfig.Timeout,
 	}
 

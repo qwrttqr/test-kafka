@@ -3,17 +3,20 @@ package core
 import (
 	"context"
 	"fmt"
+	"learn-kafka/producer/internal/errors"
 	"learn-kafka/producer/internal/models"
 	"log/slog"
 	"math/rand/v2"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"time"
 )
 
 type keyPair struct {
 	private []byte
 	public  []byte
 }
-
-var totalMessagesPublished int
 
 type PublicKeysPublisher interface {
 	Publish(context.Context, models.PublicKey) error
@@ -34,6 +37,13 @@ type KeysService struct {
 	cryptoProvider         CryptoProvider
 	logger                 *slog.Logger
 	keyPairs               map[int]keyPair
+	working                bool
+	workersWg              sync.WaitGroup
+	workersCancel          context.CancelFunc
+	keyCreationMu          sync.Mutex
+	keysMu                 sync.RWMutex
+	runMu                  sync.Mutex
+	totalMessagesPublished atomic.Int64
 }
 
 func NewKeysService(
@@ -63,31 +73,101 @@ func (s *KeysService) generateRandomPayload() string {
 	)
 }
 
-func (s *KeysService) GenerateNewKeyPair(
-	ctx context.Context,
-) {
-	privateKey, publicKey, err := s.cryptoProvider.GeneratePrivatePublic()
-	if err != nil {
-		s.logger.Error("error while generating key pair", "error", err)
-		return
-	}
-	id := len(s.keyPairs)
-	s.keyPairs[id] = keyPair{private: privateKey, public: publicKey}
-	err = s.publicKeysPublisher.Publish(ctx, models.PublicKey{ID: id, Key: publicKey})
-	if err != nil {
-		s.logger.Error("error while publishing public key", "error", err)
+func (s *KeysService) worker(cancelCtx context.Context, interval time.Duration) {
+	defer s.workersWg.Done()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-cancelCtx.Done():
+			return
+		case <-ticker.C:
+			s.GeneratePayloadSignAndPublish(cancelCtx)
+		}
 	}
 }
 
-func (s *KeysService) GeneratePayloadAndSign(
+func (s *KeysService) GenerateNewKeyPair(ctx context.Context) (models.PublicKey, error) {
+	s.keyCreationMu.Lock()
+	defer s.keyCreationMu.Unlock()
+
+	privateKey, publicKey, err := s.cryptoProvider.GeneratePrivatePublic()
+	if err != nil {
+		s.logger.Error("error while generating key pair", "error", err)
+		return models.PublicKey{}, err
+	}
+	id := len(s.keyPairs)
+
+	key := models.PublicKey{ID: id, Key: slices.Clone(publicKey)}
+	if err := s.publicKeysPublisher.Publish(ctx, key); err != nil {
+		s.logger.Error("error while publishing public key", "error", err)
+		return models.PublicKey{}, err
+	}
+
+	s.keyPairs[id] = keyPair{private: privateKey, public: publicKey}
+	return key, nil
+}
+
+func (s *KeysService) PublicKeys() []models.PublicKey {
+	s.keysMu.RLock()
+	defer s.keysMu.RUnlock()
+
+	keys := make([]models.PublicKey, len(s.keyPairs))
+	for id, pair := range s.keyPairs {
+		keys[id] = models.PublicKey{ID: id, Key: slices.Clone(pair.public)}
+	}
+	return keys
+}
+
+func (s *KeysService) StartGenerate(parentContext context.Context, workersCount int, interval time.Duration) error {
+	if workersCount <= 0 || interval <= 0 {
+		return errors.ErrBadArguments
+	}
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
+	if s.working {
+		return errors.ErrAlreadyExists
+	}
+	ctx, cancel := context.WithCancel(parentContext)
+	s.workersCancel = cancel
+	for range workersCount {
+		s.workersWg.Add(1)
+		go s.worker(ctx, interval)
+	}
+	s.working = true
+	return nil
+}
+
+func (s *KeysService) StopGenerate() error {
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
+
+	if !s.working {
+		return errors.ErrNotExists
+	}
+
+	s.workersCancel()
+	s.workersWg.Wait()
+	s.working = false
+	return nil
+}
+
+func (s *KeysService) GeneratePayloadSignAndPublish(
 	ctx context.Context,
 ) {
 	payload := s.generateRandomPayload()
-	signedKeyId := rand.IntN(len(s.keyPairs))
+
+	s.keysMu.RLock()
+	n := len(s.keyPairs)
+	if n == 0 {
+		s.keysMu.RUnlock()
+		return
+	}
+	signedKeyId := rand.IntN(n)
+	randomKeyPair := s.keyPairs[signedKeyId]
+	s.keysMu.RUnlock()
 
 	payloadInBytes := []byte(payload)
-
-	randomKeyPair := s.keyPairs[signedKeyId]
 
 	signedPayload, err := s.cryptoProvider.SignPayload(randomKeyPair.private, payloadInBytes)
 
@@ -97,7 +177,7 @@ func (s *KeysService) GeneratePayloadAndSign(
 	}
 
 	err = s.signedMessagePublisher.Publish(ctx, models.SignedMessage{
-		ID:          totalMessagesPublished,
+		ID:          int(s.totalMessagesPublished.Add(1)),
 		SignedKeyId: signedKeyId,
 		Payload:     payloadInBytes,
 		Signature:   signedPayload,
@@ -107,5 +187,4 @@ func (s *KeysService) GeneratePayloadAndSign(
 		s.logger.Error("error while publishing signed message", "error", err)
 		return
 	}
-	totalMessagesPublished++
 }
