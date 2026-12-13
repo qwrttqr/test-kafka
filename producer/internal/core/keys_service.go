@@ -3,8 +3,8 @@ package core
 import (
 	"context"
 	"fmt"
+	"learn-kafka/common/models"
 	"learn-kafka/producer/internal/errors"
-	"learn-kafka/producer/internal/models"
 	"log/slog"
 	"math/rand/v2"
 	"slices"

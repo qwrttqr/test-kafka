@@ -1,0 +1,5 @@
+log_level: "DEBUG"
+api_server:
+  address: ":8080"
+  timeout: "10s"
+message_broker_seeds: ["kafka:9092"]

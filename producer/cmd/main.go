@@ -57,7 +57,10 @@ func run(cfg config.Config, logger *slog.Logger) (err error) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	cl, err := kgo.NewClient(kgo.SeedBrokers(cfg.MessageBrokerSeeds...))
+	cl, err := kgo.NewClient(
+		kgo.SeedBrokers(cfg.MessageBrokerSeeds...),
+		kgo.AllowAutoTopicCreation(),
+	)
 	if err != nil {
 		return fmt.Errorf("init kafka client: %w", err)
 	}

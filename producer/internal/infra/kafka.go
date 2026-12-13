@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"learn-kafka/producer/internal/models"
+	"learn-kafka/common/models"
 	"log/slog"
 	"strconv"
 
