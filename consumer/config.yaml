@@ -1,0 +1,9 @@
+log_level: "DEBUG"
+db_address: "postgres://postgres:password@postgres:5432/signed_messages?sslmode=disable"
+api_server:
+  address: ":8080"
+  timeout: "10s"
+message_broker_seeds: ["kafka:9092"]
+public_key_buffer_size: 10
+signed_message_buffer_size: 10
+workers_count: 5
