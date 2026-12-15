@@ -51,7 +51,7 @@ func (sk *SignedMessagePublisher) Publish(ctx context.Context, SignedMessage mod
 	if err != nil {
 		return fmt.Errorf("error while marshaling message: %w", err)
 	}
-	record := &kgo.Record{Topic: sk.topic, Key: []byte(strconv.Itoa(SignedMessage.ID)), Value: marshalledMsg}
+	record := &kgo.Record{Topic: sk.topic, Key: []byte(strconv.Itoa(SignedMessage.Id)), Value: marshalledMsg}
 
 	sk.kafkaClient.Produce(ctx, record, func(_ *kgo.Record, err error) {
 		if err != nil {

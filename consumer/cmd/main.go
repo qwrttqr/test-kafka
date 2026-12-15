@@ -7,6 +7,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"learn-kafka/consumer/internal/db"
+	"learn-kafka/consumer/internal/db/migrations"
+	"learn-kafka/consumer/internal/db/repo"
 	"log"
 	"log/slog"
 	"net/http"
@@ -51,7 +54,20 @@ func main() {
 
 func run(cfg config.Config, logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+
 	defer stop()
+
+	pool, err := db.NewPgxPool(ctx, cfg.DBAddress)
+	if err != nil {
+		return fmt.Errorf("init postgres pool: %w", err)
+	}
+	defer pool.Close()
+
+	if err := migrations.Up(ctx, pool); err != nil {
+		return fmt.Errorf("run migrations: %w", err)
+	}
+
+	logger.Info("database migrations completed")
 
 	newClient := func(topic string, extra ...kgo.Opt) (*kgo.Client, error) {
 		opts := []kgo.Opt{
@@ -79,7 +95,9 @@ func run(cfg config.Config, logger *slog.Logger) error {
 
 	keys := infra.NewKafkaConsumer[models.PublicKey](keysClient, logger)
 	messages := infra.NewKafkaConsumer[models.SignedMessage](messagesClient, logger)
-	service := core.NewKeysService(keys, messages, crypto_providers.NewEd25519Provider(rand.Reader), logger)
+	dlqRepo := repo.NewDeadLetterRepository(pool, 2)
+
+	service := core.NewKeysService(keys, messages, crypto_providers.NewEd25519Provider(rand.Reader), dlqRepo, logger)
 	if err := service.Run(ctx, cfg.PublicKeyBufferSize, cfg.SignedMessageBufferSize, cfg.WorkersCount); err != nil {
 		return fmt.Errorf("start consumption: %w", err)
 	}

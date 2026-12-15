@@ -39,24 +39,27 @@ func (r *DeadLetterRepository) InsertBatch(
 	publicKeyIds := make([]int, len(messages))
 	payloads := make([][]byte, len(messages))
 	signatures := make([][]byte, len(messages))
+	messageIds := make([]int, len(messages))
 	for i, message := range messages {
-		publicKeyIds[i] = message.SignedKeyId
+		publicKeyIds[i] = message.PublicKeyId
 		payloads[i] = message.Payload
 		signatures[i] = message.Signature
+		messageIds[i] = message.Id
 	}
 
 	query := `
     INSERT INTO dead_letters (
-        public_key_id, payload, signature, next_attempt_after
+        message_id, public_key_id, payload, signature, next_attempt_after
     )
-    SELECT public_key_id, payload, signature, $4
+    SELECT message_id,public_key_id, payload, signature, $5
     FROM UNNEST(
-        $1::int[],
-        $2::bytea[],
-        $3::bytea[]
-    ) AS t(public_key_id, payload, signature)
+    	$1::int[],
+        $2::int[],
+        $3::bytea[],
+        $4::bytea[]
+    ) AS t(message_id,public_key_id, payload, signature)
 	`
-	if _, err := r.pool.Exec(ctx, query, publicKeyIds, payloads, signatures, nextTime); err != nil {
+	if _, err := r.pool.Exec(ctx, query, messageIds, publicKeyIds, payloads, signatures, nextTime); err != nil {
 		return fmt.Errorf("insert items: %w", err)
 	}
 
@@ -69,7 +72,8 @@ func (r *DeadLetterRepository) selectSignedMessagesForRetry(
 	batchSize int,
 ) ([]models.SignedMessageRetry, error) {
 	query := `
-		SELECT message_id as id,
+		SELECT id,
+		       message_id,
 		       public_key_id,
 		       payload,
 		       signature,
@@ -115,7 +119,7 @@ func (r *DeadLetterRepository) ProcessRetryBatch(
 			return err
 		}
 		if len(succeededIds) > 0 {
-			query := `DELETE FROM dead_letters WHERE message_id = ANY($1)`
+			query := `DELETE FROM dead_letters WHERE id = ANY($1)`
 
 			if _, err := tx.Exec(ctx, query, succeededIds); err != nil {
 				return fmt.Errorf("delete succeeded messages: %w", err)
@@ -159,7 +163,7 @@ func (r *DeadLetterRepository) rescheduleBatch(
 	FROM UNNEST(
 	    $1::int[],
 		$2::timestamptz[]
-	) AS t(id, next_attemtp_after) WHERE d.message_id = t.id
+	) AS t(id, next_attemtp_after) WHERE d.id = t.id
    `
 	if _, err := tx.Exec(ctx, query, ids, nextAttemptTimes); err != nil {
 		return fmt.Errorf("reschedule messages: %w", err)

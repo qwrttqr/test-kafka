@@ -3,14 +3,15 @@ package models
 import "time"
 
 type SignedMessage struct {
-	ID          int
-	SignedKeyId int
+	Id          int
+	PublicKeyId int
 	Payload     []byte
 	Signature   []byte
 }
 
 type SignedMessageRetry struct {
 	Id               int       `db:"id"`
+	MessageId        int       `db:"message_id"`
 	PublicKeyId      int       `db:"public_key_id"`
 	Payload          []byte    `db:"payload"`
 	Signature        []byte    `db:"signature"`
@@ -21,13 +22,4 @@ type SignedMessageRetry struct {
 type PublicKey struct {
 	ID  int
 	Key []byte
-}
-
-type DLQMessage struct {
-	Id               int
-	PublicKeyId      int
-	Payload          []byte
-	Signature        []byte
-	Attempts         int
-	NextAttemptAfter time.Time
 }

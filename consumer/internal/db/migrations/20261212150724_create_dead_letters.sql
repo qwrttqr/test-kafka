@@ -1,7 +1,8 @@
 -- +goose Up
 CREATE TABLE IF NOT EXISTS dead_letters
 (
-    message_id         INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id                 INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    message_id         INT         NOT NULL,
     public_key_id      INT         NOT NULL,
     payload            BYTEA       NOT NULL,
     signature          BYTEA       NOT NULL,

@@ -177,8 +177,8 @@ func (s *KeysService) GeneratePayloadSignAndPublish(
 	}
 
 	err = s.signedMessagePublisher.Publish(ctx, models.SignedMessage{
-		ID:          int(s.totalMessagesPublished.Add(1)),
-		SignedKeyId: signedKeyId,
+		Id:          int(s.totalMessagesPublished.Add(1)),
+		PublicKeyId: signedKeyId,
 		Payload:     payloadInBytes,
 		Signature:   signedPayload,
 	})
