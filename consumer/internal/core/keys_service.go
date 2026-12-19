@@ -155,7 +155,7 @@ func (s *KeysService) runSignedMessagesConsumer(ctx context.Context, batchSize i
 
 		err = commit(ctx)
 		if err != nil {
-			s.logger.Error("error commiting batch processed: %w", err)
+			s.logger.Error("error commiting batch processed", "error", err)
 		}
 	}
 }
@@ -282,6 +282,9 @@ func (s *KeysService) verifyBatch(
 					continue
 				}
 				s.logger.Info("verified signed message", "message_id", job.Id, "key_id", job.PublicKeyId)
+			}
+			if len(failedMessages) == 0 {
+				return nil
 			}
 			return s.dlqStorage.InsertBatch(ctx, failedMessages)
 		})
