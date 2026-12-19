@@ -99,12 +99,13 @@ func (s *KeysService) GenerateNewKeyPair(ctx context.Context) (models.PublicKey,
 	id := len(s.keyPairs)
 
 	key := models.PublicKey{ID: id, Key: slices.Clone(publicKey)}
-	if err := s.publicKeysPublisher.Publish(ctx, key); err != nil {
+	if err = s.publicKeysPublisher.Publish(ctx, key); err != nil {
 		s.logger.Error("error while publishing public key", "error", err)
 		return models.PublicKey{}, err
 	}
-
+	s.keysMu.Lock()
 	s.keyPairs[id] = keyPair{private: privateKey, public: publicKey}
+	s.keysMu.Unlock()
 	return key, nil
 }
 

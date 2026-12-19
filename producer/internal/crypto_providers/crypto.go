@@ -26,8 +26,6 @@ func (p *Ed25519Provider) SignPayload(privateKey []byte, payload []byte) (signat
 	if len(privateKey) != ed25519.PrivateKeySize {
 		return nil, fmt.Errorf("invalid private key size: got %d bytes, expected %d", len(privateKey), ed25519.PrivateKeySize)
 	}
-	func() {
-		signature = ed25519.Sign(privateKey, payload)
-	}()
+	signature = ed25519.Sign(privateKey, payload)
 	return signature, nil
 }
