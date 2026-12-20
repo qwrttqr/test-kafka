@@ -1,0 +1,22 @@
+version: "3"
+
+tasks:
+  up:
+    desc: Build the images and start the whole environment
+    cmds:
+      - docker compose up --build -d
+
+  down:
+    desc: Stop the environment
+    cmds:
+      - docker compose down
+
+  logs:
+    desc: Follow the logs of all services
+    cmds:
+      - docker compose logs -f
+
+  test:
+    desc: Run all Go tests with the race detector
+    cmds:
+      - go test -race -timeout 60s ./...
