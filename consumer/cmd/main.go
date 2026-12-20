@@ -98,9 +98,7 @@ func run(cfg config.Config, logger *slog.Logger) error {
 	dlqRepo := repo.NewDeadLetterRepository(pool, 2)
 
 	service := core.NewKeysService(keys, messages, crypto_providers.NewEd25519Provider(rand.Reader), dlqRepo, logger)
-	if err := service.Run(ctx, cfg.PublicKeyBufferSize, cfg.SignedMessageBufferSize, cfg.WorkersCount); err != nil {
-		return fmt.Errorf("start consumption: %w", err)
-	}
+
 	defer func() { _ = service.Stop() }()
 
 	mux := http.NewServeMux()
